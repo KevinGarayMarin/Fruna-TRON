@@ -1,0 +1,1403 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dicta-TRON v20</title>
+<style>
+:root{
+  --green:#4cd964; --blue:#007aff; --sky:#5ac8fa; --red:#ff3b30;
+  --yellow:#ffcc00; --orange:#ff9500; --purple:#5856d6; --pink:#ff2d55;
+  --ink:#1d1d1f; --muted:#6e6e73; --line:#e5e5ea; --card:#ffffff;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;color:var(--ink);background:#ffffff;
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",system-ui,sans-serif;
+  -webkit-font-smoothing:antialiased;transition:background-color .25s ease}
+/* Color de fondo según el estado: fuerte y evidente */
+body.listening{background:var(--blue)}
+body.paused{background:var(--orange)}
+body.ok{background:var(--green);transition:background-color .08s ease}
+body.err{background:var(--red);transition:background-color .08s ease}
+body.newbox{background:var(--purple);transition:background-color .08s ease}
+body.rep{background:var(--pink);transition:background-color .08s ease}
+
+.app{display:grid;grid-template-columns:minmax(320px,380px) minmax(300px,1fr) minmax(340px,1.3fr);
+  gap:18px;padding:18px;height:100vh}
+.card{background:var(--card);border-radius:22px;padding:20px;
+  box-shadow:0 1px 2px rgba(0,0,0,.06),0 10px 30px rgba(0,0,0,.12);display:flex;flex-direction:column;min-height:0}
+.col{display:flex;flex-direction:column;gap:18px;min-height:0;overflow:auto}
+.col > .card{flex-shrink:0}
+
+/* Marca */
+.brand{display:flex;align-items:center;gap:10px}
+.brand h1{font-size:30px;font-weight:800;letter-spacing:-.02em;margin:0}
+.brand h1 b{color:var(--blue)}
+.ver{font-size:13px;font-weight:700;color:#fff;background:var(--purple);border-radius:999px;padding:3px 10px}
+
+/* Banda de estado */
+/* Estado: solo texto discreto, sin bloque de color */
+#state{margin-top:6px;padding:2px;text-align:center;background:transparent;color:#aeaeb2;font-weight:700;
+  font-size:12px;letter-spacing:.08em;text-transform:uppercase;transition:color .2s}
+#state small{display:inline;font-size:12px;font-weight:500;letter-spacing:0;text-transform:none;margin-left:6px;color:#8e8e93}
+body.listening #state{color:var(--blue)}
+body.paused #state{color:var(--orange)}
+body.ok #state{color:var(--green)}
+body.err #state{color:var(--red)}
+body.newbox #state{color:var(--purple)}
+body.rep #state{color:var(--pink)}
+
+/* Micrófono */
+.stage{display:flex;flex-direction:column;align-items:center;padding:18px 0 4px}
+#mic{position:relative;width:150px;height:150px;--lvl:0;border-radius:50%;cursor:pointer;border:0;padding:0;
+  background:linear-gradient(180deg,#ffffff,#eef0f3);box-shadow:inset 0 1px 0 #fff,0 10px 30px rgba(0,0,0,.15);
+  display:flex;align-items:center;justify-content:center;transition:transform .2s ease,background .3s ease}
+#mic:active{transform:scale(.97)}
+#mic svg{width:50px;height:50px;position:relative;z-index:2;transform:scale(calc(1 + var(--lvl) * .25));transition:transform .08s}
+/* Ondas que crecen con la voz */
+#mic .halo{position:absolute;inset:0;border-radius:50%;pointer-events:none;opacity:0;background:var(--blue);
+  transform:scale(1);transition:transform .09s ease-out,opacity .2s,background-color .2s;z-index:-1}
+#mic.on .halo.h1{opacity:.28;transform:scale(calc(1.06 + var(--lvl) * .55))}
+#mic.on .halo.h2{opacity:.14;transform:scale(calc(1.12 + var(--lvl) * .8))}
+#mic.on .halo.h3{opacity:.07;transform:scale(calc(1.18 + var(--lvl) * 1.15))}
+#mic.on.talking .halo{background:var(--red)}
+#mic.on.paused .halo{background:var(--orange)}
+.stage{isolation:isolate}
+#state{position:relative;z-index:3}
+.stage{margin-top:34px}
+#mic .ripple{position:absolute;inset:0;border-radius:50%;border:3px solid var(--red);opacity:0;pointer-events:none}
+#mic.on{background:var(--blue);box-shadow:0 12px 34px rgba(0,122,255,.45)}
+#mic.on svg{fill:#fff}
+#mic.on.paused{background:var(--orange)}
+#mic.on.talking{background:var(--red)}
+#mic.on.talking .ripple{animation:ripple 1.2s ease-out infinite}
+#mic.on.talking .ripple.b{animation-delay:.6s}
+@keyframes ripple{0%{transform:scale(1);opacity:.7}100%{transform:scale(1.5);opacity:0}}
+#bars{display:flex;align-items:center;justify-content:center;gap:5px;height:86px;margin-top:26px}
+.bar{width:6px;height:6px;border-radius:6px;background:#d1d1d6;transition:height .06s linear}
+#mic.on ~ #bars .bar{background:linear-gradient(180deg,var(--sky),var(--blue))}
+#mic.on.talking ~ #bars .bar{background:linear-gradient(180deg,var(--pink),var(--red))}
+#mic.on.paused ~ #bars .bar{background:var(--orange)}
+
+.lastlabel{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.1em;text-align:center;margin-top:8px}
+#last{font-size:clamp(34px,4vw,60px);font-weight:800;letter-spacing:-.02em;text-align:center;font-variant-numeric:tabular-nums;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:clip}
+#last.flash{animation:flash .6s ease}
+#last.bad{color:var(--red)}
+@keyframes flash{0%{color:var(--green);transform:scale(1.08)}100%{transform:scale(1)}}
+#heard{min-height:18px;color:#8e8e93;font-size:13px;text-align:center}
+#tail{min-height:20px;color:var(--blue);font-size:15px;font-weight:600;text-align:center}
+
+.row{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:12px}
+button.btn{font:inherit;font-size:14px;font-weight:600;padding:9px 16px;border-radius:999px;border:0;cursor:pointer;
+  background:#e8e8ed;color:var(--ink)}
+button.btn:hover{filter:brightness(.95)}
+button.btn.blue{background:var(--blue);color:#fff}
+button.btn.green{background:var(--green);color:#fff}
+button.btn.orange{background:var(--orange);color:#fff}
+button.btn.purple{background:var(--purple);color:#fff}
+button.btn.small{font-size:12px;padding:6px 11px}
+
+/* Ayuda de comandos */
+.cmds{font-size:13px;color:var(--muted);line-height:1.7}
+.cmds b{color:var(--ink)}
+.tag{display:inline-block;border-radius:6px;padding:0 6px;color:#fff;font-weight:700;font-size:12px}
+
+/* Caja actual */
+.head{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:10px}
+.head h2{margin:0;font-size:24px;font-weight:800}
+#count{font-size:22px;font-weight:800;color:var(--blue);font-variant-numeric:tabular-nums}
+#listwrap{flex:1}
+#list{flex:1;min-height:200px;width:100%;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:24px;line-height:1.45;
+  border:2px solid var(--line);border-radius:14px;padding:12px 14px;background:#fbfbfd;color:var(--ink);resize:none;outline:none}
+#list:focus{border-color:var(--blue)}
+/* Fichas repetidas marcadas en rojo (capa detrás del texto) */
+.hl{position:relative;display:flex;min-height:0}
+.hl > .back{position:absolute;inset:0;overflow:hidden;white-space:pre-wrap;overflow-wrap:break-word;color:transparent;
+  pointer-events:none;border-style:solid;border-color:transparent;box-sizing:border-box}
+.hl > textarea{position:relative;background:transparent !important;flex:1}
+.hl mark{background:#ff3b30;color:transparent;border-radius:5px;padding:0 6px;margin:0 -6px}
+#last.rep{color:var(--red)}
+#status{text-align:center;color:var(--muted);font-size:14px;min-height:20px;margin-top:8px}
+#status.warn{color:var(--red);font-weight:700}
+
+/* Cajas guardadas */
+#boxes{flex:1;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(185px,1fr));gap:12px;align-content:start;padding:2px}
+.box{border:2px solid var(--line);border-radius:14px;padding:10px;display:flex;flex-direction:column;gap:6px;background:#fbfbfd}
+.box .bh{display:flex;justify-content:space-between;align-items:baseline}
+.box .bh b{font-size:16px}
+.box{cursor:grab;transition:transform .15s ease,box-shadow .15s ease,opacity .15s}
+.box.dragging{opacity:.4}
+.box.over{border-color:var(--blue);box-shadow:0 0 0 3px rgba(0,122,255,.25)}
+.box .grip{color:#aeaeb2;font-size:18px;margin-right:4px;cursor:grab;user-select:none}
+.box.editing{border-color:var(--orange);cursor:default}
+.box textarea[readonly]{cursor:grab;color:#3a3a3c}
+.export{display:grid;grid-template-columns:1.3fr 1fr;gap:14px;margin-top:12px;padding:14px;border-radius:14px;background:#f0fbf3;align-items:start}
+.export .who{border:2px solid transparent;border-radius:12px;padding:4px;transition:border-color .2s,background .2s}
+.export .who.missing{border-color:var(--red);background:#fff1f0}
+.export .wl,.export label{font-size:13px;font-weight:700;color:var(--ink);margin:0 0 6px}
+.export .side label{margin-top:8px}
+.export .req{color:var(--red)}
+.export .opt{font-weight:500;color:var(--muted)}
+#people{display:flex;flex-direction:column;gap:3px;max-height:150px;overflow:auto}
+#people label.p{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:500;margin:0;cursor:pointer;padding:3px 6px;border-radius:8px}
+#people label.p:hover{background:#e3f7e8}
+#people input{width:17px;height:17px;accent-color:var(--green);flex:none}
+#people .x{margin-left:auto;border:0;background:none;color:#aeaeb2;cursor:pointer;font-size:15px;padding:0 4px}
+#people .x:hover{color:var(--red)}
+.addp{display:flex;gap:6px;margin-top:8px}
+.addp input{flex:1;min-width:0}
+.export .side{display:flex;flex-direction:column}
+.export .side #xlsx{margin-top:12px}
+@media (max-width:1300px){ .export{grid-template-columns:1fr} }
+button.btn.big{font-size:16px;padding:11px 20px}
+.box .bh span{font-weight:800;color:var(--purple)}
+.box textarea{height:150px;width:100%;font-family:ui-monospace,Menlo,monospace;font-size:14px;border:1px solid var(--line);
+  border-radius:8px;padding:6px;resize:vertical;outline:none;background:#fff}
+.box .br{display:grid;grid-template-columns:repeat(auto-fit,minmax(58px,1fr));gap:5px}
+.box .br button{min-width:0;padding:6px 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#empty{color:var(--muted);font-size:14px;grid-column:1/-1;text-align:center;padding:30px 0}
+.total{font-size:14px;color:var(--muted)}
+.total b{color:var(--ink)}
+
+/* Ajustes */
+details{font-size:13px}
+summary{cursor:pointer;color:var(--muted);font-weight:600}
+label{display:block;font-size:12px;color:var(--muted);margin:10px 0 4px;font-weight:600}
+input[type=text],input[type=number]{width:100%;padding:8px 10px;font-size:14px;border:1px solid var(--line);border-radius:10px;
+  background:#fbfbfd;color:var(--ink);font-family:inherit;outline:none}
+input:focus{border-color:var(--blue)}
+
+@media (max-height:820px){
+  #mic{width:110px;height:110px}
+  #mic svg{width:38px;height:38px}
+  .stage{padding:10px 0 0}
+  #bars{height:56px;margin-top:16px}
+
+}
+@media (max-width:1050px){
+  .app{grid-template-columns:1fr;height:auto}
+  #list{min-height:300px}
+}
+
+/* ===== Modo dictado: paneles transparentes y letra blanca sobre el color ===== */
+.card,.box,.export,textarea,input,.hl,button.btn,#state,#last,h1,h2{transition:background-color .35s ease,color .35s ease,border-color .35s ease,box-shadow .35s ease}
+body.live .card{background:rgba(255,255,255,.10);box-shadow:none;border:1px solid rgba(255,255,255,.35);color:#fff}
+body.live .card, body.live .card h1, body.live .card h2, body.live #last, body.live .lastlabel, body.live #heard,
+body.live #tail, body.live #count, body.live .total, body.live .total b, body.live .cmds, body.live .cmds b,
+body.live #status, body.live .box .bh, body.live .box .bh span, body.live .box .grip, body.live #people label.p,
+body.live .export .wl, body.live .export label, body.live .export .opt, body.live summary, body.live #empty,
+body.live .brand h1 b{color:#fff}
+body.live #heard, body.live .lastlabel, body.live .export .opt, body.live summary{opacity:.85}
+body.live #state{color:#fff}
+body.live #state small{color:rgba(255,255,255,.85)}
+body.live #status.warn{color:#fff;font-weight:800;text-decoration:underline}
+body.live textarea, body.live input[type=text], body.live input[type=number]{background:rgba(255,255,255,.14);color:#fff;border-color:rgba(255,255,255,.45)}
+body.live textarea::placeholder, body.live input::placeholder{color:rgba(255,255,255,.7)}
+body.live .hl{background:rgba(255,255,255,.08) !important}
+body.live .box{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.35)}
+body.live .box textarea[readonly]{color:#fff}
+body.live .export{background:rgba(255,255,255,.10)}
+body.live #people label.p:hover{background:rgba(255,255,255,.15)}
+body.live button.btn:not(.blue):not(.green):not(.orange):not(.purple){background:rgba(255,255,255,.22);color:#fff}
+body.live #mic.on:not(.talking){background:#fff;box-shadow:0 12px 34px rgba(0,0,0,.18)}
+body.live #mic.on:not(.talking) svg{fill:var(--blue)}
+body.live #mic.on.paused:not(.talking) svg{fill:var(--orange)}
+body.live #mic.on .halo{background:#fff}
+body.live #mic.on.talking .halo{background:#fff}
+body.live #mic.on ~ #bars .bar{background:#fff}
+body.live #list{color:#fff}
+body.live #list:focus{border-color:#fff}
+body.live button.btn.blue{background:#fff;color:var(--blue)}
+body.live.paused button.btn.orange{background:#fff;color:var(--orange)}
+</style>
+</head>
+<body class="">
+<div class="app">
+
+  <!-- Columna 1: control -->
+  <div class="col">
+    <div class="card">
+      <div class="brand"><h1>Dicta-<b>TRON</b></h1><span class="ver">v20</span></div>
+      <div id="state">Detenido<small>Pulsa el micrófono para empezar</small></div>
+      <div class="stage">
+        <button id="mic" aria-label="Empezar o detener el dictado" title="Pulsa para empezar o detener">
+          <span class="halo h3"></span><span class="halo h2"></span><span class="halo h1"></span><span class="ripple a"></span><span class="ripple b"></span>
+          <svg viewBox="0 0 24 24" fill="#8e8e93" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg>
+        </button>
+        <div id="bars"></div>
+      </div>
+      <div class="lastlabel">Último número</div>
+      <div id="last">—</div>
+      <div id="heard"></div>
+      <div id="tail"></div>
+      <div class="row">
+        <button class="btn orange" id="pausebtn">Pausa</button>
+        <button class="btn purple" id="newbtn">Nueva caja</button>
+        <button class="btn" id="loadbtn" title="Carga un respaldo TXT para seguir donde quedaste">Cargar</button>
+        <input type="file" id="loadfile" accept=".txt,text/plain" hidden>
+      </div>
+    </div>
+
+    <div class="card cmds">
+      <div><span class="tag" style="background:var(--green)">FICHA</span> di <b>siguiente</b>, <b>aparte</b> u <b>otra</b> entre cada número</div>
+      <div><span class="tag" style="background:var(--orange)">PAUSA</span> di <b>pausa</b> · para seguir: <b>continuamos</b> o <b>seguimos</b></div>
+      <div><span class="tag" style="background:var(--purple)">CAJA</span> di <b>nueva caja</b>, <b>caja nueva</b>, <b>otra caja</b> o <b>nuevo listado</b></div>
+      <div><span class="tag" style="background:var(--red)">CERRAR</span> di <b>listo</b>, <b>terminamos</b> o <b>fin</b></div>
+      <details style="margin-top:8px">
+        <summary>Ajustes</summary>
+        <label for="maxdig">Dígitos por ficha</label>
+        <input type="number" id="maxdig" min="1" max="12" value="6">
+        <label for="words">Palabras que separan cada ficha</label>
+        <input type="text" id="words" value="aparte, siguiente, otra">
+        <label for="pauses">Palabras para pausar</label>
+        <input type="text" id="pauses" value="pausa, pausar">
+        <label for="resumes">Palabras para continuar</label>
+        <input type="text" id="resumes" value="continuamos, seguimos, continuar">
+        <label for="newwords">Palabras para nueva caja</label>
+        <input type="text" id="newwords" value="nuevo listado, caja nueva, nueva caja, otra caja">
+        <label for="stops">Palabras para cerrar el dictado</label>
+        <input type="text" id="stops" value="terminamos, cerramos, cerrado, listo, fin">
+        <p>Separa cada palabra con coma. Un número con más dígitos que el máximo no se agrega.</p>
+      </details>
+    </div>
+  </div>
+
+  <!-- Columna 2: caja actual -->
+  <div class="card">
+    <div class="head">
+      <h2 id="curname">Caja 1</h2>
+      <span id="count">0 fichas</span>
+    </div>
+    <textarea id="list" aria-label="Fichas de la caja actual"></textarea>
+    <div class="row">
+      <button class="btn purple" id="addbox" title="Guarda lo que escribiste o pegaste aquí como una caja nueva">＋ Agregar como caja</button>
+      <button class="btn blue" id="copy">Copiar esta caja</button>
+      <button class="btn" id="clear">Borrar esta caja</button>
+    </div>
+    <div id="status"></div>
+  </div>
+
+  <!-- Columna 3: cajas guardadas -->
+  <div class="card">
+    <div class="head">
+      <h2>Cajas guardadas</h2>
+      <span class="total" id="total"></span>
+    </div>
+    <div id="boxes"></div>
+    <div class="export">
+      <div class="who" id="whobox">
+        <div class="wl">Entregado por <span class="req">*</span></div>
+        <div id="people"></div>
+        <div class="addp">
+          <input type="text" id="newperson" placeholder="Nombre y apellidos">
+          <button class="btn small" id="addperson">+ Agregar</button>
+        </div>
+      </div>
+      <div class="side">
+        <label for="recibido">Recibido por <span class="opt">(opcional)</span></label>
+        <input type="text" id="recibido" placeholder="Puede quedar en blanco">
+        <label for="fecha">Fecha de entrega</label>
+        <input type="text" id="fecha" inputmode="numeric" maxlength="10" placeholder="dd/mm/aaaa">
+        <button class="btn green big" id="xlsx" title="Descarga el Excel con tu formato, cada caja en su bloque">⬇ Descargar Excel</button>
+      </div>
+    </div>
+    <div class="row">
+      <button class="btn small" id="copycols" title="Cada caja en su propia columna, con el nombre arriba">Copiar todas para Excel (columnas)</button>
+      <button class="btn small" id="copytable" title="Dos columnas: Caja y Ficha, una fila por ficha">Copiar como tabla (caja, ficha)</button>
+      <button class="btn small" id="txt" title="Descarga un respaldo para cargarlo después con el botón Cargar">⬇ Respaldo TXT</button>
+      <button class="btn small" id="wipe">Borrar todo</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const VAL = {cero:0,uno:1,un:1,dos:2,tres:3,cuatro:4,cinco:5,seis:6,siete:7,ocho:8,nueve:9,
+  diez:10,once:11,doce:12,trece:13,catorce:14,quince:15,dieciseis:16,diecisiete:17,
+  dieciocho:18,diecinueve:19,veinte:20,veintiuno:21,veintiun:21,veintiuna:21,veintidos:22,
+  veintitres:23,veinticuatro:24,veinticinco:25,veintiseis:26,veintisiete:27,veintiocho:28,
+  veintinueve:29,treinta:30,cuarenta:40,cincuenta:50,sesenta:60,setenta:70,ochenta:80,
+  noventa:90,cien:100,ciento:100,doscientos:200,docientos:200,trescientos:300,trecientos:300,cuatrocientos:400,
+  quinientos:500,seiscientos:600,seicientos:600,una:1,setecientos:700,ochocientos:800,novecientos:900};
+
+const $ = id => document.getElementById(id);
+const norm = s => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/[.,;:!?]/g," ");
+const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");
+const has = w => Object.prototype.hasOwnProperty.call(VAL, w);
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+const THRESHOLD = 0.12;
+// ---------- Números dictados -> dígitos ----------
+// Cada palabra se escribe tal cual y se pegan: "cuatrocientos dos tres uno" = 400 2 3 1 = 400231.
+// Problema: Chrome a veces junta "cuatrocientos dos" y escribe "402" (o "cuarenta dos" como "42").
+// Para esos números de Chrome se prueba también la forma separada (402 -> 4002, 42 -> 402)
+// y se elige la que da justo el máximo de dígitos por ficha.
+function chromeAlts(w){
+  const alts = [w];
+  if (/^[1-9]\d\d$/.test(w) && w.slice(1) !== "00") alts.push(w[0] + "00" + String(parseInt(w.slice(1), 10)));
+  if (/^[2-9][1-9]$/.test(w)) alts.push(w[0] + "0" + w[1]);
+  return alts;
+}
+function toDigits(seg){
+  const t = norm(seg).split(/\s+/).filter(Boolean);
+  const pieces = []; // cada pieza: lista de opciones, la primera es la literal
+  for (let i = 0; i < t.length; i++){
+    const w = t[i];
+    if (/^\d+$/.test(w)) { pieces.push(chromeAlts(w)); continue; }
+    if (!has(w)) continue;
+    const v = VAL[w];
+    const nxt = t[i+2];
+    const unit = nxt !== undefined && has(nxt) ? VAL[nxt] : undefined;
+    if (v >= 30 && v <= 90 && t[i+1] === "y" && unit !== undefined && unit >= 1 && unit <= 9){
+      pieces.push([String(v + unit)]); i += 2;
+    } else {
+      pieces.push([String(v)]);
+    }
+  }
+  const literal = pieces.map(p => p[0]).join("");
+  const target = maxDigits();
+  if (literal.length === target) return literal;
+  const amb = pieces.filter(p => p.length > 1).length;
+  if (!amb || amb > 8) return literal;
+  // Probar combinaciones, de menos a más cambios.
+  let best = null, bestChanges = Infinity;
+  const walk = (i, acc, changes) => {
+    if (changes >= bestChanges) return;
+    if (i === pieces.length){
+      if (acc.length === target){ best = acc; bestChanges = changes; }
+      return;
+    }
+    // Separar centenas (402 -> 4002) es el caso más común, así que cuesta menos.
+    pieces[i].forEach((opt, k) => walk(i + 1, acc + opt, changes + (k ? (pieces[i][0].length === 3 ? 1 : 1.5) : 0)));
+  };
+  walk(0, "", 0);
+  return best || literal;
+}
+
+
+let rec = null, listening = false, paused = false, talking = false, speaking = false;
+let carry = "", tail = "", emitted = 0, kinds = [];
+let baseIdx = 0, lastLen = 0; // resultados anteriores a baseIdx ya no cuentan
+let audioCtx = null, stream = null, raf = null, sfx = null;
+let boxes = []; // cajas guardadas: [{items: "texto con una ficha por línea"}]
+const STORE = "dictatron_v7"; // mismo guardado que la v7, para no perder cajas
+
+// ---------- Sonidos (Web Audio, sin archivos) ----------
+function sfxCtx(){
+  if (!sfx) sfx = new (window.AudioContext || window.webkitAudioContext)();
+  if (sfx.state === "suspended") sfx.resume();
+  return sfx;
+}
+function tone(freq, start, dur, type, vol){
+  const ctx = sfxCtx();
+  const t0 = ctx.currentTime + start;
+  const o = ctx.createOscillator();
+  const g = ctx.createGain();
+  o.type = type || "sine";
+  o.frequency.setValueAtTime(freq, t0);
+  g.gain.setValueAtTime(0.0001, t0);
+  g.gain.exponentialRampToValueAtTime(vol || 0.25, t0 + 0.01);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  o.connect(g); g.connect(ctx.destination);
+  o.start(t0); o.stop(t0 + dur + 0.02);
+}
+function soundStart(){ tone(660, 0, 0.14); tone(990, 0.13, 0.2); }
+function soundAdd(){ tone(1320, 0, 0.07, "sine", 0.22); }
+function soundBad(){ tone(220, 0, 0.25, "square", 0.12); }
+function soundClose(){ tone(988, 0, 0.16); tone(784, 0.15, 0.16); tone(523, 0.3, 0.4); }
+function soundPause(){ tone(700, 0, 0.12, "triangle", 0.3); tone(470, 0.12, 0.22, "triangle", 0.3); }
+function soundResume(){ tone(470, 0, 0.12, "triangle", 0.3); tone(700, 0.12, 0.22, "triangle", 0.3); }
+function soundNewBox(){ tone(523, 0, 0.1); tone(659, 0.09, 0.1); tone(784, 0.18, 0.1); tone(1047, 0.27, 0.25); }
+
+// ---------- Voz ----------
+// Mientras habla, el micrófono sigue abierto pero lo que se oye no se anota,
+// para no reiniciar el reconocimiento (en file:// Chrome vuelve a pedir permiso).
+let speakGuard = null;
+function endMute(){
+  clearTimeout(speakGuard);
+  if (!speaking) return;
+  speaking = false;
+  resetBase();
+}
+function speak(text, thenResume){
+  if (!("speechSynthesis" in window)){
+    if (thenResume) endMute();
+    return;
+  }
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = "es-CL";
+  const voices = speechSynthesis.getVoices();
+  const v = voices.find(x => x.lang === "es-CL") || voices.find(x => x.lang === "es-US")
+         || voices.find(x => x.lang && x.lang.startsWith("es"));
+  if (v) u.voice = v;
+  if (thenResume && listening){
+    speaking = true;
+    clearTimeout(speakGuard);
+    u.onend = u.onerror = () => setTimeout(endMute, 300);
+    speakGuard = setTimeout(endMute, 5000);
+  }
+  speechSynthesis.cancel();
+  speechSynthesis.speak(u);
+}
+if ("speechSynthesis" in window) speechSynthesis.getVoices();
+
+// ---------- Fondo y estado ----------
+let flashTimer = null;
+function bgFlash(cls, ms){
+  document.body.classList.remove("ok", "err", "newbox", "rep");
+  void document.body.offsetWidth;
+  document.body.classList.add(cls);
+  clearTimeout(flashTimer);
+  flashTimer = setTimeout(() => document.body.classList.remove(cls), ms || 450);
+}
+function setState(title, sub){
+  $("state").innerHTML = "";
+  $("state").append(title);
+  const s = document.createElement("small");
+  s.textContent = sub;
+  $("state").append(s);
+}
+function refreshState(){
+  document.body.classList.toggle("live", listening);
+  document.body.classList.toggle("listening", listening && !paused);
+  document.body.classList.toggle("paused", listening && paused);
+  $("mic").classList.toggle("on", listening);
+  $("mic").classList.toggle("paused", listening && paused);
+  $("pausebtn").textContent = paused ? "Continuar" : "Pausa";
+  if (!listening) setState("Detenido", "Pulsa el micrófono para empezar");
+  else if (paused) setState("En pausa", "Di “continuamos” o “seguimos”");
+  else setState("Escuchando", talking ? "Te estoy escuchando…" : "Dicta la ficha y di “siguiente”");
+}
+function setTalking(on){
+  if (on === talking) return;
+  talking = on;
+  $("mic").classList.toggle("talking", on && listening && !paused);
+  if (listening) refreshState();
+}
+
+// ---------- Ajustes ----------
+function wordsOf(id){
+  return $(id).value.split(",").map(s => norm(s.trim()).replace(/\s+/g, " ").trim()).filter(Boolean);
+}
+function maxDigits(){
+  const n = parseInt($("maxdig").value, 10);
+  return isNaN(n) || n < 1 ? 6 : n;
+}
+
+// ---------- Caja actual ----------
+const lines = txt => txt.split("\n").map(x => x.trim()).filter(Boolean);
+const plural = n => n + (n === 1 ? " ficha" : " fichas");
+
+function flashLast(d, bad){
+  const el = $("last");
+  el.textContent = d;
+  el.classList.toggle("bad", !!bad);
+  el.classList.remove("flash");
+  void el.offsetWidth;
+  el.classList.add("flash");
+}
+function add(d, heard){
+  if (heard) $("heard").textContent = "oí: “" + heard.trim() + "”";
+  const max = maxDigits();
+  if (d.length > max){
+    flashLast(d, true);
+    soundBad();
+    bgFlash("err");
+    status(`"${d}" tiene ${d.length} dígitos (máximo ${max}). No lo agregué; vuelve a dictarlo.`, true);
+    return;
+  }
+  const where = whereIs(d);
+  const box = $("list");
+  box.value = box.value.trim() ? box.value.replace(/\s+$/, "") + "\n" + d : d;
+  box.scrollTop = box.scrollHeight;
+  if (listening) focusList();
+  flashLast(d, false);
+  soundAdd();
+  if (where){
+    // Repetida: solo aviso, el dictado sigue.
+    $("last").classList.add("rep");
+    bgFlash("rep", 700);
+    status(`REPETIDA: "${d}" ya estaba en ${where === "esta caja" ? "esta caja" : "la " + where}.`, true);
+    speak("repetida", false);
+  } else {
+    $("last").classList.remove("rep");
+    bgFlash("ok");
+    if (d.length < max) status(`Ojo: "${d}" tiene solo ${d.length} dígitos.`, true);
+    else status("", false);
+  }
+  updateCount();
+  save();
+}
+// ---------- Repetidas ----------
+const hls = []; // [{ta, back}]
+const htmlEsc = t => t.replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+function wrapHL(ta){
+  const cs = getComputedStyle(ta);
+  const w = document.createElement("div");
+  w.className = "hl";
+  w.style.background = cs.backgroundColor;
+  w.style.borderRadius = cs.borderRadius;
+  ta.parentNode.insertBefore(w, ta);
+  const back = document.createElement("div");
+  back.className = "back";
+  ["fontFamily","fontSize","fontWeight","lineHeight","letterSpacing","paddingTop","paddingRight","paddingBottom",
+   "paddingLeft","borderTopWidth","borderRightWidth","borderBottomWidth","borderLeftWidth","borderRadius"]
+    .forEach(k => back.style[k] = cs[k]);
+  w.append(back, ta);
+  ta.addEventListener("scroll", () => { back.scrollTop = ta.scrollTop; });
+  const h = { ta, back, w };
+  hls.push(h);
+  return h;
+}
+function dupSet(){
+  const seen = new Map();
+  const all = boxes.map(b => b.items).concat([$("list").value]).join("\n");
+  lines(all).forEach(x => seen.set(x, (seen.get(x) || 0) + 1));
+  return new Set([...seen].filter(([, n]) => n > 1).map(([x]) => x));
+}
+function refreshDups(){
+  const dups = dupSet();
+  for (const h of hls){
+    if (!h.ta.isConnected) continue;
+    let any = false;
+    h.back.innerHTML = h.ta.value.split("\n").map(l => {
+      if (l.trim() && dups.has(l.trim())){ any = true; return "<mark>" + htmlEsc(l) + "</mark>"; }
+      return htmlEsc(l);
+    }).join("\n") + "\n ";
+    h.w.classList.toggle("hasrep", any);
+    h.back.scrollTop = h.ta.scrollTop;
+  }
+}
+// Dónde está ya esta ficha (antes de agregarla)
+function whereIs(d){
+  if (lines($("list").value).includes(d)) return "esta caja";
+  const i = boxes.findIndex(b => lines(b.items).includes(d));
+  return i >= 0 ? "Caja " + (i + 1) : null;
+}
+
+// Deja el cursor al final del listado actual, listo para seguir (sin usar el mouse).
+function focusList(){
+  const ta = $("list");
+  ta.focus({ preventScroll: true });
+  const end = ta.value.length;
+  ta.setSelectionRange(end, end);
+  ta.scrollTop = ta.scrollHeight;
+}
+
+function updateCount(){
+  refreshDups();
+  $("count").textContent = plural(lines($("list").value).length);
+  $("curname").textContent = "Caja " + (boxes.length + 1);
+}
+function status(msg, warn){
+  const el = $("status");
+  el.textContent = msg;
+  el.classList.toggle("warn", !!warn);
+}
+
+// ---------- Cajas guardadas ----------
+function newBox(){
+  const items = lines($("list").value);
+  if (!items.length){
+    status("La caja actual está vacía; sigo en la misma.", true);
+    soundBad();
+    bgFlash("err");
+    return false;
+  }
+  boxes.push({ items: items.join("\n") });
+  $("list").value = "";
+  $("last").textContent = "—";
+  $("last").classList.remove("bad");
+  $("heard").textContent = "";
+  $("tail").textContent = "";
+  renderBoxes();
+  updateCount();
+  save();
+  focusList();
+  soundNewBox();
+  bgFlash("newbox", 700);
+  status(`Caja ${boxes.length} guardada con ${plural(items.length)}. Empieza la caja ${boxes.length + 1}.`, false);
+  // Se apaga el oído de inmediato; vuelve a escuchar cuando termina de decir el total.
+  if (listening) speaking = true;
+  setTimeout(() => speak(String(items.length), true), 550);
+  return true;
+}
+let dragFrom = null;
+function renderBoxes(){
+  const wrap = $("boxes");
+  wrap.innerHTML = "";
+  if (!boxes.length){
+    const e = document.createElement("div");
+    e.id = "empty";
+    e.textContent = "Aún no hay cajas guardadas. Di “nueva caja” para guardar la actual y empezar otra.";
+    wrap.appendChild(e);
+  }
+  boxes.forEach((b, i) => {
+    const el = document.createElement("div");
+    el.className = "box";
+    el.draggable = true;
+    el.title = "Arrastra para cambiar el orden";
+    el.addEventListener("dragstart", e => {
+      if (el.classList.contains("editing")) { e.preventDefault(); return; }
+      dragFrom = i; el.classList.add("dragging"); e.dataTransfer.effectAllowed = "move";
+      e.dataTransfer.setData("text/plain", String(i));
+    });
+    el.addEventListener("dragend", () => { el.classList.remove("dragging"); document.querySelectorAll(".box.over").forEach(x => x.classList.remove("over")); });
+    el.addEventListener("dragover", e => { if (dragFrom === null) return; e.preventDefault(); el.classList.add("over"); });
+    el.addEventListener("dragleave", () => el.classList.remove("over"));
+    el.addEventListener("drop", e => {
+      e.preventDefault();
+      if (dragFrom === null || dragFrom === i) { dragFrom = null; return; }
+      const [moved] = boxes.splice(dragFrom, 1);
+      boxes.splice(i, 0, moved);
+      dragFrom = null;
+      renderBoxes(); updateCount();
+      status("Orden cambiado. Así saldrán en el Excel.", false);
+    });
+    const h = document.createElement("div"); h.className = "bh";
+    const name = document.createElement("b");
+    const grip = document.createElement("span"); grip.className = "grip"; grip.textContent = "⠿";
+    name.append(grip, "Caja " + (i + 1));
+    const cnt = document.createElement("span"); cnt.textContent = plural(lines(b.items).length);
+    h.append(name, cnt);
+    const ta = document.createElement("textarea");
+    ta.value = b.items;
+    ta.readOnly = true;
+    ta.oninput = () => { b.items = ta.value; cnt.textContent = plural(lines(b.items).length); renderTotal(); refreshDups(); save(); };
+    const r = document.createElement("div"); r.className = "br";
+    const c = document.createElement("button"); c.className = "btn blue small"; c.textContent = "Copiar";
+    c.onclick = () => copyText(lines(b.items).join("\n"), `Caja ${i + 1} copiada.`);
+    const d = document.createElement("button"); d.className = "btn small"; d.textContent = "Borrar";
+    d.onclick = () => {
+      if (!confirm(`¿Borrar la caja ${i + 1}?`)) return;
+      boxes.splice(i, 1); renderBoxes(); updateCount(); save();
+    };
+    const ed = document.createElement("button"); ed.className = "btn small"; ed.textContent = "Editar";
+    ed.onclick = () => {
+      const on = !el.classList.contains("editing");
+      el.classList.toggle("editing", on);
+      ta.readOnly = !on;
+      el.draggable = !on;
+      ed.textContent = on ? "Listo" : "Editar";
+      ed.classList.toggle("orange", on);
+      if (on){ ta.focus(); status(`Editando la caja ${i + 1}. Corrige el número y aprieta "Listo".`, false); }
+      else { ta.value = lines(ta.value).join("\n"); b.items = ta.value; cnt.textContent = plural(lines(b.items).length); renderTotal(); refreshDups(); status(`Caja ${i + 1} actualizada.`, false); }
+    };
+    r.append(ed, c, d);
+    el.append(h, ta, r);
+    wrap.appendChild(el);
+    wrapHL(ta);
+  });
+  for (let k = hls.length - 1; k >= 0; k--) if (!hls[k].ta.isConnected) hls.splice(k, 1);
+  renderTotal();
+  refreshDups();
+}
+function renderTotal(){
+  const n = boxes.reduce((s, b) => s + lines(b.items).length, 0);
+  $("total").innerHTML = boxes.length ? `<b>${boxes.length}</b> cajas · <b>${n}</b> fichas` : "";
+}
+function allBoxes(){
+  const list = boxes.map((b, i) => ({ name: "Caja " + (i + 1), items: lines(b.items) }));
+  const cur = lines($("list").value);
+  if (cur.length) list.push({ name: "Caja " + (boxes.length + 1), items: cur });
+  return list;
+}
+
+const TEMPLATE_B64 = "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";
+
+// ---------- Excel con el formato FORMATO DICTATRON.xlsx (va incrustado en esta página) ----------
+// Se abre el formato original, se llenan las cajas y se descarga. Lo demás del formato queda igual.
+const CRC_T = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++){ let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function crc32(u8){ let c = 0xFFFFFFFF; for (let i = 0; i < u8.length; i++) c = CRC_T[(c ^ u8[i]) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+async function streamBytes(u8, stream){
+  const out = await new Response(new Blob([u8]).stream().pipeThrough(stream)).arrayBuffer();
+  return new Uint8Array(out);
+}
+async function unzip(u8){
+  const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+  let e = u8.length - 22;
+  while (e >= 0 && dv.getUint32(e, true) !== 0x06054b50) e--;
+  const count = dv.getUint16(e + 10, true);
+  let p = dv.getUint32(e + 16, true);
+  const files = {}, order = [];
+  const dec = new TextDecoder();
+  for (let i = 0; i < count; i++){
+    const method = dv.getUint16(p + 10, true);
+    const csize = dv.getUint32(p + 20, true);
+    const nlen = dv.getUint16(p + 28, true), xlen = dv.getUint16(p + 30, true), clen = dv.getUint16(p + 32, true);
+    const off = dv.getUint32(p + 42, true);
+    const name = dec.decode(u8.subarray(p + 46, p + 46 + nlen));
+    const start = off + 30 + dv.getUint16(off + 26, true) + dv.getUint16(off + 28, true);
+    const raw = u8.subarray(start, start + csize);
+    files[name] = method === 0 ? raw.slice() : await streamBytes(raw, new DecompressionStream("deflate-raw"));
+    order.push(name);
+    p += 46 + nlen + xlen + clen;
+  }
+  return { files, order };
+}
+async function zip(entries){ // [[name, Uint8Array]]
+  const enc = new TextEncoder();
+  const parts = [], central = [];
+  let offset = 0;
+  for (const [name, data] of entries){
+    const nm = enc.encode(name);
+    const comp = await streamBytes(data, new CompressionStream("deflate-raw"));
+    const crc = crc32(data);
+    const lh = new DataView(new ArrayBuffer(30));
+    lh.setUint32(0, 0x04034b50, true); lh.setUint16(4, 20, true); lh.setUint16(6, 0x0800, true);
+    lh.setUint16(8, 8, true); lh.setUint32(14, crc, true);
+    lh.setUint32(18, comp.length, true); lh.setUint32(22, data.length, true); lh.setUint16(26, nm.length, true);
+    const ch = new DataView(new ArrayBuffer(46));
+    ch.setUint32(0, 0x02014b50, true); ch.setUint16(4, 20, true); ch.setUint16(6, 20, true); ch.setUint16(8, 0x0800, true);
+    ch.setUint16(10, 8, true); ch.setUint32(16, crc, true); ch.setUint32(20, comp.length, true);
+    ch.setUint32(24, data.length, true); ch.setUint16(28, nm.length, true); ch.setUint32(42, offset, true);
+    parts.push(new Uint8Array(lh.buffer), nm, comp);
+    central.push(new Uint8Array(ch.buffer), nm);
+    offset += 30 + nm.length + comp.length;
+  }
+  const csize = central.reduce((s, x) => s + x.length, 0);
+  const end = new DataView(new ArrayBuffer(22));
+  end.setUint32(0, 0x06054b50, true); end.setUint16(8, entries.length, true); end.setUint16(10, entries.length, true);
+  end.setUint32(12, csize, true); end.setUint32(16, offset, true);
+  return new Blob([...parts, ...central, new Uint8Array(end.buffer)], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+}
+
+const NS = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+const BOX_COLS = ["B", "D", "F", "H", "J", "L", "N"]; // columna de fichas de cada caja
+const NUM_COLS = ["A", "C", "E", "G", "I", "K", "M"]; // columna N°
+const FIRST = 5, SLOTS = 71, FOOT = 76;               // filas 5 a 75 = 71 fichas; fila 76 = conteo
+const xmlText = u8 => new TextDecoder().decode(u8);
+const xmlBytes = s => new TextEncoder().encode(s);
+
+function excelSerial(dateStr){ // "2026-12-05" -> número de fecha de Excel
+  const [y, m, d] = dateStr.split("-").map(Number);
+  return Math.round((Date.UTC(y, m - 1, d) - Date.UTC(1899, 11, 30)) / 86400000);
+}
+function shiftRef(ref, extra){ // A80 -> A(80+extra) si la fila es >= 76
+  return ref.replace(/(\$?[A-Z]+\$?)(\d+)/g, (m, c, r) => +r >= FOOT ? c + (+r + extra) : m);
+}
+
+function buildSheet(tplXml, group, firstBoxNo, dateSerial, isFirst, extraOpts){
+  const doc = new DOMParser().parseFromString(tplXml, "application/xml");
+  const q = (sel, root) => Array.from((root || doc).getElementsByTagNameNS(NS, sel));
+  const sheetData = q("sheetData")[0];
+  const rowEl = r => q("row", sheetData).find(x => +x.getAttribute("r") === r);
+  const cellEl = (row, ref) => q("c", row).find(x => x.getAttribute("r") === ref);
+  const clearCell = c => { while (c.firstChild) c.removeChild(c.firstChild); c.removeAttribute("t"); };
+  const setNum = (c, n) => { clearCell(c); const v = doc.createElementNS(NS, "v"); v.textContent = String(n); c.appendChild(v); };
+  const setStr = (c, s) => {
+    clearCell(c); c.setAttribute("t", "inlineStr");
+    const is = doc.createElementNS(NS, "is"), t = doc.createElementNS(NS, "t");
+    t.textContent = s; is.appendChild(t); c.appendChild(is);
+  };
+
+  // Filas necesarias: la ficha más larga + 1 fila para *****
+  const need = Math.max(1, ...group.map(b => b.items.length + 1));
+  const extra = Math.max(0, need - SLOTS);
+  if (extra){
+    // Correr hacia abajo las filas del pie (conteo, firmas, nota)
+    q("row", sheetData).filter(r => +r.getAttribute("r") >= FOOT).forEach(r => {
+      r.setAttribute("r", +r.getAttribute("r") + extra);
+      q("c", r).forEach(c => {
+        c.setAttribute("r", shiftRef(c.getAttribute("r"), extra));
+        q("f", c).forEach(f => { f.textContent = f.textContent.replace(/([A-N])(7[45])\b/g, (m, col, n) => col + (+n + extra)); });
+      });
+    });
+    // Agregar filas copiando la última fila de fichas
+    const last = rowEl(FIRST + SLOTS - 1);
+    let after = last;
+    for (let k = 1; k <= extra; k++){
+      const rn = FIRST + SLOTS - 1 + k;
+      const nr = last.cloneNode(true);
+      nr.setAttribute("r", rn);
+      q("c", nr).forEach(c => {
+        const col = c.getAttribute("r").replace(/\d+/, "");
+        c.setAttribute("r", col + rn);
+        if (NUM_COLS.includes(col)) setNum(c, SLOTS + k); else clearCell(c);
+      });
+      after.parentNode.insertBefore(nr, after.nextSibling);
+      after = nr;
+    }
+    q("mergeCell").forEach(m => m.setAttribute("ref", shiftRef(m.getAttribute("ref"), extra)));
+    q("dimension").forEach(d => d.setAttribute("ref", shiftRef(d.getAttribute("ref"), extra)));
+  }
+  q("sortState").forEach(s => s.parentNode.removeChild(s)); // orden de prueba que traía el formato
+
+  // Vista: empezar arriba
+  q("sheetView").forEach(v => { v.setAttribute("topLeftCell", "A1"); if (!isFirst) v.removeAttribute("tabSelected"); });
+  q("selection").forEach(s => { s.setAttribute("activeCell", "B5"); s.setAttribute("sqref", "B5"); });
+
+  // Fecha de entrega
+  const d3 = cellEl(rowEl(3), "D3");
+  if (d3 && dateSerial) setNum(d3, dateSerial);
+
+  // Títulos de caja (fila 4)
+  BOX_COLS.forEach((col, j) => { const c = cellEl(rowEl(4), col + "4"); if (c) setStr(c, "Caja " + (firstBoxNo + j)); });
+
+  // Fichas, ***** y filas ocultas
+  const total = SLOTS + extra;
+  for (let k = 0; k < total; k++){
+    const rn = FIRST + k, row = rowEl(rn);
+    BOX_COLS.forEach((col, j) => {
+      const c = cellEl(row, col + rn);
+      if (!c) return;
+      const items = group[j] ? group[j].items : [];
+      if (k < items.length){
+        const f = items[k];
+        if (/^[1-9]\d{0,14}$/.test(f)) setNum(c, f); else setStr(c, f);
+      } else if (group[j] && k === items.length) setStr(c, "*****");
+      else clearCell(c);
+      c.setAttribute("s", "3"); // todas las fichas en tamaño 16, igual que el resto
+    });
+    if (k >= need) row.setAttribute("hidden", "1"); else row.removeAttribute("hidden");
+  }
+
+  // Conteo (valor guardado; Excel lo recalcula al abrir)
+  const foot = rowEl(FOOT + extra);
+  BOX_COLS.forEach((col, j) => {
+    const c = cellEl(foot, col + (FOOT + extra));
+    if (!c) return;
+    const v = q("v", c)[0];
+    const n = group[j] ? group[j].items.filter(x => /^\d+$/.test(x) && x[0] !== "0").length : 0;
+    if (v) v.textContent = n + (n === 1 ? " Ficha" : " Fichas");
+  });
+  // Fecha de entrega con formato dd/mm/aaaa fijo
+  if (d3 && extraOpts.dateStyle !== undefined) d3.setAttribute("s", extraOpts.dateStyle);
+  // Entregado por (uno debajo del otro), Recibido por y Nota
+  const r78 = rowEl(78 + extra), r79 = rowEl(79 + extra), r80 = rowEl(80 + extra);
+  const a78 = cellEl(r78, "A" + (78 + extra)), h78 = cellEl(r78, "H" + (78 + extra)), a80 = cellEl(r80, "A" + (80 + extra));
+  const names = extraOpts.entregan || [];
+  if (a78){ setStr(a78, names.join("\n")); if (extraOpts.nameStyle !== undefined) a78.setAttribute("s", extraOpts.nameStyle); }
+  if (h78){ if (extraOpts.recibido){ setStr(h78, extraOpts.recibido); } else clearCell(h78); }
+  if (a80 && extraOpts.nota){
+    setStr(a80, extraOpts.nota);
+    if (extraOpts.noteStyle !== undefined) a80.setAttribute("s", extraOpts.noteStyle);
+    const nl = extraOpts.nota.split("\n").length;
+    if (r80){ r80.setAttribute("ht", String(Math.max(66, nl * 21 + 16))); r80.setAttribute("customHeight", "1"); }
+  }
+  const lineH = 18, totalH = Math.max(34, names.length * lineH + 10);
+  [r78, r79].forEach(r => { if (r){ r.setAttribute("ht", String(totalH / 2)); r.setAttribute("customHeight", "1"); } });
+  return { xml: new XMLSerializer().serializeToString(doc), lastRow: 80 + extra };
+}
+
+function sheetNameFor(dateStr, i){
+  const [y, m, d] = dateStr.split("-");
+  const base = `${d}-${m}-${y}`;
+  return i ? `${base} (${i + 1})` : base;
+}
+
+// Agrega al styles.xml: fecha completa en español (ej. sábado, 5 de diciembre de 2026) y nombres en varias líneas. El resto del formato no cambia.
+function patchStyles(xml){
+  const fmtId = 165;
+  xml = xml.replace(/<numFmts count="(\d+)">/, (m, n) => `<numFmts count="${+n + 1}"><numFmt numFmtId="${fmtId}" formatCode="[$-340A]dddd, d &quot;de&quot; mmmm &quot;de&quot; yyyy"/>`);
+  const m = xml.match(/<cellXfs count="(\d+)">([\s\S]*?)<\/cellXfs>/);
+  const xfs = m[2].match(/<xf [^>]*?(?:\/>|>[\s\S]*?<\/xf>)/g);
+  const dateXf = xfs[20].replace(/numFmtId="\d+"/, `numFmtId="${fmtId}"`);
+  const nameXf = xfs[24].replace(/<alignment ([^>]*?)\/>/, (a, b) => `<alignment ${b.replace(/\s*wrapText="[^"]*"/, "")} wrapText="1"/>`);
+  const n = +m[1];
+  const noteXf = xfs[14].replace(/<alignment [^>]*?\/>/, '<alignment horizontal="center" vertical="center" wrapText="1"/>');
+  xml = xml.replace(m[0], `<cellXfs count="${n + 3}">${m[2]}${dateXf}${nameXf}${noteXf}</cellXfs>`);
+  return { xml, dateStyle: n, nameStyle: n + 1, noteStyle: n + 2 };
+}
+
+async function exportExcel(boxList, dateStr, opts){
+  opts = opts || {};
+  const bin = Uint8Array.from(atob(TEMPLATE_B64), ch => ch.charCodeAt(0));
+  const { files, order } = await unzip(bin);
+  const tpl = xmlText(files["xl/worksheets/sheet1.xml"]);
+  const serial = excelSerial(dateStr);
+  const st = patchStyles(xmlText(files["xl/styles.xml"]));
+  files["xl/styles.xml"] = xmlBytes(st.xml);
+  const extraOpts = Object.assign({}, opts, { dateStyle: st.dateStyle, nameStyle: st.nameStyle, noteStyle: st.noteStyle });
+  const groups = [];
+  for (let i = 0; i < boxList.length; i += 7) groups.push(boxList.slice(i, i + 7));
+  if (!groups.length) groups.push([]);
+
+  let wb = xmlText(files["xl/workbook.xml"]);
+  let rels = xmlText(files["xl/_rels/workbook.xml.rels"]);
+  let ct = xmlText(files["[Content_Types].xml"]);
+  const out = new Map(order.map(n => [n, files[n]]));
+
+  // Sin calcChain: Excel recalcula todo al abrir
+  out.delete("xl/calcChain.xml");
+  rels = rels.replace(/<Relationship [^>]*calcChain[^>]*\/>/, "");
+  ct = ct.replace(/<Override [^>]*calcChain[^>]*\/>/, "");
+  wb = wb.replace(/<calcPr ([^>]*)\/>/, (m, a) => `<calcPr ${a.replace(/\s*fullCalcOnLoad="[^"]*"/, "")} fullCalcOnLoad="1"/>`);
+
+  const sheetTags = [], printAreas = [];
+  const origSheet = wb.match(/<sheet [^>]*\/>/)[0];
+  const origRid = origSheet.match(/r:id="([^"]+)"/)[1];
+  groups.forEach((g, i) => {
+    // Nota: con una hoja, una línea; con varias, "HOJA X de N" y el total de cada hoja.
+    let nota = opts.notaBase ? "Nota: " + opts.notaBase : "";
+    if (opts.notaBase && groups.length > 1){
+      const perSheet = groups.map(gr => gr.reduce((n, b) => n + b.items.length, 0));
+      nota = ["Nota:", `HOJA ${i + 1} de ${groups.length}`, opts.notaBase]
+        .concat(perSheet.map((n, k) => `Hoja ${k + 1} = ${n} ${n === 1 ? "ficha" : "fichas"}`)).join("\n");
+    }
+    const { xml, lastRow } = buildSheet(tpl, g, i * 7 + 1, serial, i === 0, Object.assign({}, extraOpts, { nota }));
+    const path = i ? `xl/worksheets/sheet${i + 1}.xml` : "xl/worksheets/sheet1.xml";
+    out.set(path, xmlBytes(xml));
+    const name = sheetNameFor(dateStr, i);
+    if (i === 0){
+      sheetTags.push(origSheet.replace(/name="[^"]*"/, `name="${name}"`));
+    } else {
+      const rid = "rIdDT" + (i + 1);
+      sheetTags.push(`<sheet name="${name}" sheetId="${100 + i}" r:id="${rid}"/>`);
+      rels = rels.replace("</Relationships>", `<Relationship Id="${rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/></Relationships>`);
+      ct = ct.replace("</Types>", `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>`);
+    }
+    printAreas.push(`<definedName name="_xlnm.Print_Area" localSheetId="${i}">'${name}'!$A$1:$N$${lastRow}</definedName>`);
+  });
+  wb = wb.replace(/<sheets>.*?<\/sheets>/, "<sheets>" + sheetTags.join("") + "</sheets>");
+  wb = wb.replace(/<definedName name="_xlnm\._FilterDatabase"[^>]*>[^<]*<\/definedName>/, ""); // filtro viejo, apuntaba al nombre de hoja anterior
+  wb = wb.replace(/<definedName name="_xlnm\.Print_Area"[^>]*>[^<]*<\/definedName>/, printAreas.join(""));
+  wb = wb.replace(/<definedNames><\/definedNames>/, "");
+  out.set("xl/workbook.xml", xmlBytes(wb));
+  out.set("xl/_rels/workbook.xml.rels", xmlBytes(rels));
+  out.set("[Content_Types].xml", xmlBytes(ct));
+
+  // [Content_Types].xml primero, como en el original
+  const names = [...out.keys()].sort((a, b) => (a === "[Content_Types].xml" ? -1 : b === "[Content_Types].xml" ? 1 : 0));
+  return zip(names.map(n => [n, out.get(n)]));
+}
+
+// ---------- Sin guardado en el navegador ----------
+// v12: la página siempre abre limpia; no se guarda nada en el navegador.
+function save(){}
+function load(){
+  try {
+    const s = JSON.parse(localStorage.getItem(STORE) || "null");
+    if (s){ boxes = s.boxes || []; $("list").value = s.current || ""; }
+  } catch(e){}
+}
+
+// ---------- Procesar texto dictado ----------
+// Cada comando se cambia por una marca; entre marcas queda el texto de una ficha.
+function markCommands(t){
+  const groups = [["stops","stop"],["newwords","new"],["pauses","pause"],["resumes","resume"],["words","sep"]];
+  const all = [];
+  groups.forEach(([id, kind]) => wordsOf(id).forEach(w => all.push([w, kind])));
+  if (!all.length) return t;
+  all.sort((a, b) => b[0].length - a[0].length); // primero las frases largas ("nueva caja")
+  const kindOf = {};
+  all.forEach(([w, k]) => { if (!(w in kindOf)) kindOf[w] = k; });
+  const re = new RegExp("\\b(" + all.map(([w]) => esc(w).replace(/ /g, "\\s+")).join("|") + ")\\b", "g");
+  return t.replace(re, m => " qq" + kindOf[m.replace(/\s+/g, " ")] + "qq ");
+}
+
+function handle(raw){
+  if (speaking || !listening) return;
+  const t = markCommands(norm(raw));
+  const parts = t.split(/(qq(?:sep|stop|new|pause|resume)qq)/);
+  const pairs = (parts.length - 1) / 2;
+  // "otra" separa fichas, pero si después llega "caja" era "otra caja": se cambia a caja nueva.
+  for (let i = 0; i < Math.min(emitted, pairs); i++){
+    const kind = parts[2 * i + 1].slice(2, -2);
+    if (kinds[i] === "sep" && kind === "new"){
+      kinds[i] = "new";
+      if (newBox()) return;
+    }
+  }
+  for (let i = emitted; i < pairs; i++){
+    const seg = parts[2 * i];
+    const kind = parts[2 * i + 1].slice(2, -2);
+    emitted = i + 1;
+    kinds[i] = kind;
+    if (!paused){
+      const d = toDigits(seg);
+      if (d) add(d, seg);
+    }
+    if (kind === "pause"){ setPaused(true); }
+    else if (kind === "resume"){ setPaused(false); }
+    else if (kind === "new"){ if (newBox()) return; }
+    else if (kind === "stop"){
+      tail = "";
+      $("tail").textContent = "";
+      stopListening();
+      return;
+    }
+  }
+  tail = parts[parts.length - 1];
+  const pend = !paused && tail.trim() ? toDigits(tail) : "";
+  $("tail").textContent = pend ? "en curso: " + pend : "";
+}
+
+function setPaused(on){
+  if (!listening || on === paused) return;
+  paused = on;
+  $("tail").textContent = "";
+  if (on){ soundPause(); status("En pausa. Lo que digas ahora no se anota.", false); }
+  else { soundResume(); status("Seguimos.", false); }
+  refreshState();
+}
+
+// ---------- Reconocimiento de voz ----------
+// Empieza a contar desde aquí, sin reiniciar el micrófono.
+function resetBase(){
+  baseIdx = lastLen;
+  carry = ""; tail = ""; emitted = 0; kinds = [];
+  $("tail").textContent = "";
+}
+function startRec(){
+  const me = new SR();
+  rec = me;
+  me.lang = "es-CL";
+  me.continuous = true;
+  me.interimResults = true;
+  emitted = 0; kinds = []; baseIdx = 0; lastLen = 0;
+  me.onresult = e => {
+    if (rec !== me) return;
+    lastLen = e.results.length;
+    const full = Array.from(e.results).slice(baseIdx).map(r => r[0].transcript).join(" ");
+    handle(carry + " " + full);
+  };
+  me.onerror = e => {
+    if (rec !== me) return;
+    if (e.error === "not-allowed" || e.error === "service-not-allowed"){
+      stopListening(true);
+      status("No hay permiso para el micrófono.", true);
+    }
+  };
+  me.onend = () => {
+    if (rec !== me) return;
+    if (listening && !speaking){
+      carry = tail;
+      startRec();
+    }
+  };
+  try { me.start(); } catch(e){}
+}
+
+function startListening(){
+  if (!SR){
+    status("Este navegador no tiene reconocimiento de voz. Abre el archivo en Chrome.", true);
+    return;
+  }
+  listening = true; paused = false; speaking = false;
+  carry = ""; tail = "";
+  if ("speechSynthesis" in window) speechSynthesis.cancel();
+  soundStart();
+  status("", false);
+  refreshState();
+  focusList();
+  startMeter();
+  startRec();
+}
+
+function stopListening(silent){
+  const was = listening;
+  listening = false; paused = false; talking = false; speaking = false;
+  const r = rec; rec = null;
+  if (r){ try { r.stop(); } catch(e){} }
+  stopMeter();
+  $("mic").classList.remove("talking");
+  refreshState();
+  if (was && !silent){
+    soundClose();
+    // Al cerrar, la caja que se estaba dictando pasa a Cajas guardadas.
+    const items = lines($("list").value);
+    if (items.length){
+      boxes.push({ items: items.join("\n") });
+      $("list").value = "";
+      $("tail").textContent = "";
+      renderBoxes();
+      updateCount();
+      status(`Dictado cerrado. Caja ${boxes.length} guardada con ${plural(items.length)}.`, false);
+    } else {
+      status("Dictado cerrado.", false);
+    }
+    setTimeout(() => speak(String(items.length), false), 800);
+  }
+}
+
+// ---------- Micrófono y barras ----------
+const bars = [];
+const NBARS = 21;
+for (let i = 0; i < NBARS; i++){
+  const b = document.createElement("div");
+  b.className = "bar";
+  $("bars").appendChild(b);
+  bars.push(b);
+}
+// Barras tipo Apple: el centro usa los tonos graves de la voz, exageradas para que se note.
+const barH = new Array(NBARS).fill(6);
+let lvlSmooth = 0;
+function draw(lvl, data){
+  const maxH = $("bars").clientHeight || 80;
+  const mid = (NBARS - 1) / 2;
+  bars.forEach((b, i) => {
+    const d = Math.abs(i - mid);
+    let v = lvl;
+    if (data){
+      const bin = Math.min(data.length - 1, 2 + Math.round(d * 2.2));
+      v = data[bin] / 255;
+    }
+    const target = 6 + Math.pow(Math.min(1, v * 1.35), 1.6) * (maxH - 6) * (1 - d * 0.035);
+    barH[i] = target > barH[i] ? target : barH[i] * 0.82 + target * 0.18; // sube rápido, baja suave
+    b.style.height = barH[i].toFixed(1) + "px";
+  });
+  lvlSmooth = lvl > lvlSmooth ? lvl : lvlSmooth * 0.85 + lvl * 0.15;
+  $("mic").style.setProperty("--lvl", Math.min(1, lvlSmooth * 1.4).toFixed(3));
+  setTalking(lvl > THRESHOLD);
+}
+let analyser = null;
+async function startMeter(){
+  try {
+    if (!stream || !stream.active){
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      const src = audioCtx.createMediaStreamSource(stream);
+      analyser = audioCtx.createAnalyser();
+      analyser.fftSize = 256;
+      src.connect(analyser);
+    }
+    if (audioCtx.state === "suspended") audioCtx.resume();
+    if (raf) cancelAnimationFrame(raf);
+    const data = new Uint8Array(analyser.frequencyBinCount);
+    const loop = () => {
+      analyser.getByteFrequencyData(data);
+      let sum = 0;
+      for (const v of data) sum += v;
+      draw(Math.min(1, (sum / data.length) / 80), data);
+      raf = requestAnimationFrame(loop);
+    };
+    loop();
+  } catch (e) { /* sin medidor, el dictado sigue funcionando */ }
+}
+function stopMeter(){
+  if (raf) cancelAnimationFrame(raf);
+  raf = null;
+  // El micrófono queda abierto hasta cerrar la pestaña, para no pedir permiso otra vez.
+  bars.forEach((b, i) => { b.style.height = "6px"; barH[i] = 6; });
+  lvlSmooth = 0;
+  $("mic").style.setProperty("--lvl", "0");
+}
+
+// ---------- Botones ----------
+async function copyText(text, msg){
+  try { await navigator.clipboard.writeText(text); }
+  catch (e){
+    const ta = document.createElement("textarea");
+    ta.value = text; document.body.appendChild(ta); ta.select();
+    document.execCommand("copy"); ta.remove();
+  }
+  status(msg, false);
+}
+
+$("mic").onclick = () => listening ? stopListening() : startListening();
+$("pausebtn").onclick = () => {
+  if (!listening){ status("Primero empieza el dictado con el micrófono.", true); return; }
+  setPaused(!paused);
+};
+$("newbtn").onclick = () => { sfxCtx(); newBox(); };
+$("copy").onclick = () => copyText(lines($("list").value).join("\n"), "Caja actual copiada.");
+$("clear").onclick = () => {
+  if ($("list").value.trim() && !confirm("¿Borrar las fichas de la caja actual?")) return;
+  $("list").value = "";
+  $("last").textContent = "—";
+  $("last").classList.remove("bad");
+  $("tail").textContent = "";
+  $("heard").textContent = "";
+  carry = ""; tail = "";
+  updateCount(); save();
+  status("Caja actual borrada.", false);
+};
+// Para Excel: cada caja en una columna con su nombre arriba.
+$("copycols").onclick = () => {
+  const all = allBoxes();
+  if (!all.length) return status("No hay fichas para copiar.", true);
+  const rows = [all.map(b => b.name).join("\t")];
+  const h = Math.max(...all.map(b => b.items.length));
+  for (let r = 0; r < h; r++) rows.push(all.map(b => b.items[r] || "").join("\t"));
+  copyText(rows.join("\n"), `${all.length} cajas copiadas en columnas. Pégalas en Excel.`);
+};
+// Para Excel: tabla larga con dos columnas, Caja y Ficha.
+$("copytable").onclick = () => {
+  const all = allBoxes();
+  if (!all.length) return status("No hay fichas para copiar.", true);
+  const rows = ["Caja\tFicha"];
+  all.forEach(b => b.items.forEach(x => rows.push(b.name + "\t" + x)));
+  copyText(rows.join("\n"), `Tabla copiada (${rows.length - 1} fichas). Pégala en Excel.`);
+};
+// ---------- Entregado por ----------
+const BASE_PEOPLE = ["Yesenia Castillo Pizarro", "Kevin Garay Marín", "Luis Sepulveda Blanche",
+  "Waleska Kittsteiner Rios", "Katherinne Barrios Gonzalez"];
+const PEOPLE_KEY = "dictatron_personas"; // solo se recuerdan los nombres agregados a mano
+function extraPeople(){ try { return JSON.parse(localStorage.getItem(PEOPLE_KEY) || "[]"); } catch(e){ return []; } }
+function setExtraPeople(a){ try { localStorage.setItem(PEOPLE_KEY, JSON.stringify(a)); } catch(e){} }
+function renderPeople(){
+  const checked = new Set(selectedPeople());
+  const box = $("people");
+  box.innerHTML = "";
+  const extras = extraPeople();
+  BASE_PEOPLE.concat(extras).forEach(name => {
+    const l = document.createElement("label"); l.className = "p";
+    const cb = document.createElement("input"); cb.type = "checkbox"; cb.value = name; cb.checked = checked.has(name);
+    cb.onchange = () => $("whobox").classList.remove("missing");
+    l.append(cb, name);
+    if (extras.includes(name)){
+      const x = document.createElement("button"); x.className = "x"; x.type = "button"; x.textContent = "✕"; x.title = "Quitar de la lista";
+      x.onclick = e => { e.preventDefault(); if (!confirm(`¿Quitar a ${name} de la lista?`)) return; setExtraPeople(extraPeople().filter(n => n !== name)); renderPeople(); };
+      l.append(x);
+    }
+    box.appendChild(l);
+  });
+}
+function selectedPeople(){ return Array.from(document.querySelectorAll("#people input:checked")).map(x => x.value); }
+$("addperson").onclick = () => {
+  const name = $("newperson").value.trim().replace(/\s+/g, " ");
+  if (!name) return;
+  const all = BASE_PEOPLE.concat(extraPeople());
+  if (!all.some(n => n.toLowerCase() === name.toLowerCase())) setExtraPeople(extraPeople().concat([name]));
+  $("newperson").value = "";
+  renderPeople();
+  const cb = Array.from(document.querySelectorAll("#people input")).find(x => x.value.toLowerCase() === name.toLowerCase());
+  if (cb){ cb.checked = true; $("whobox").classList.remove("missing"); }
+  status(`${name} quedó en la lista para las próximas veces.`, false);
+};
+$("newperson").addEventListener("keydown", e => { if (e.key === "Enter") $("addperson").click(); });
+renderPeople();
+
+// ---------- Fecha siempre dd/mm/aaaa ----------
+const pad2 = n => String(n).padStart(2, "0");
+const fmtDMY = d => `${pad2(d.getDate())}/${pad2(d.getMonth() + 1)}/${d.getFullYear()}`;
+$("fecha").value = fmtDMY(new Date());
+$("fecha").addEventListener("input", () => {
+  const dg = $("fecha").value.replace(/\D/g, "").slice(0, 8);
+  $("fecha").value = dg.length > 4 ? `${dg.slice(0, 2)}/${dg.slice(2, 4)}/${dg.slice(4)}` : dg.length > 2 ? `${dg.slice(0, 2)}/${dg.slice(2)}` : dg;
+});
+function fechaISO(){ // "05/12/2026" -> "2026-12-05", o null si no es válida
+  const m = $("fecha").value.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  if (!m) return null;
+  const d = new Date(+m[3], +m[2] - 1, +m[1]);
+  if (d.getDate() !== +m[1] || d.getMonth() !== +m[2] - 1) return null;
+  return `${m[3]}-${m[2]}-${m[1]}`;
+}
+
+$("xlsx").onclick = async () => {
+  const all = allBoxes();
+  if (!all.length) return status("No hay fichas para descargar.", true);
+  const entregan = selectedPeople();
+  if (!entregan.length){
+    $("whobox").classList.add("missing");
+    soundBad();
+    return status("Marca quién entrega (Entregado por) antes de descargar.", true);
+  }
+  const fecha = fechaISO();
+  if (!fecha) return status("La fecha debe ser dd/mm/aaaa, por ejemplo 05/12/2026.", true);
+  const now = new Date();
+  const total = all.reduce((n, b) => n + b.items.length, 0);
+  const notaBase = `Se entregan a la unidad de archivo en total ${total} fichas el dia ${$("fecha").value} @ ${pad2(now.getHours())}:${pad2(now.getMinutes())} Aprox.`;
+  try {
+    const blob = await exportExcel(all, fecha, { entregan, recibido: $("recibido").value.trim(), notaBase });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "DICTATRON " + sheetNameFor(fecha, 0) + ".xlsx";
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    status(`Excel descargado: ${all.length} ${all.length === 1 ? "caja" : "cajas"}.`, false);
+  } catch (e) {
+    status("No pude armar el Excel: " + e.message, true);
+  }
+};
+// ---------- Pegar números y agregarlos como caja ----------
+$("addbox").onclick = () => {
+  // Acepta números uno por línea, o separados por espacios, comas, punto y coma o tabulaciones (copiados de Excel).
+  const items = $("list").value.split(/[\s,;]+/).map(x => x.replace(/[^0-9]/g, "")).filter(Boolean);
+  if (!items.length){ soundBad(); return status("Pega o escribe los números en este espacio y luego aprieta Agregar.", true); }
+  const before = new Set(boxes.flatMap(b => lines(b.items)));
+  const reps = items.filter((x, i) => before.has(x) || items.indexOf(x) !== i);
+  boxes.push({ items: items.join("\n") });
+  $("list").value = "";
+  $("tail").textContent = "";
+  renderBoxes(); updateCount();
+  soundNewBox(); bgFlash("newbox", 700);
+  focusList();
+  status(`Caja ${boxes.length} agregada con ${plural(items.length)}.` + (reps.length ? ` Ojo: ${reps.length} ${reps.length === 1 ? "repetida" : "repetidas"} (en rojo).` : ""), !!reps.length);
+};
+
+// ---------- Respaldo TXT ----------
+$("txt").onclick = () => {
+  const saved = boxes.map(b => lines(b.items));
+  const cur = lines($("list").value);
+  if (!saved.length && !cur.length) return status("No hay fichas para respaldar.", true);
+  const now = new Date();
+  const out = ["DICTA-TRON RESPALDO", `Guardado: ${fmtDMY(now)} ${pad2(now.getHours())}:${pad2(now.getMinutes())}`,
+    `Fecha de entrega: ${$("fecha").value}`, `Entregado por: ${selectedPeople().join("; ")}`,
+    `Recibido por: ${$("recibido").value.trim()}`, ""];
+  saved.forEach((items, i) => { out.push(`Caja ${i + 1}`, ...items, ""); });
+  if (cur.length) out.push(`Caja ${saved.length + 1} (en curso)`, ...cur, "");
+  const blob = new Blob([out.join("\r\n")], { type: "text/plain;charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `DICTATRON respaldo ${fmtDMY(now).replace(/\//g, "-")} ${pad2(now.getHours())}-${pad2(now.getMinutes())}.txt`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  status("Respaldo descargado. Para seguir después, usa el botón Cargar.", false);
+};
+$("loadbtn").onclick = () => $("loadfile").click();
+$("loadfile").onchange = async () => {
+  const f = $("loadfile").files[0];
+  $("loadfile").value = "";
+  if (!f) return;
+  const text = await f.text();
+  const parsed = [], meta = {};
+  let cur = null, current = null;
+  for (const raw of text.split(/\r?\n/)){
+    const l = raw.trim();
+    if (!l || /^DICTA-TRON RESPALDO$/i.test(l) || /^Guardado:/i.test(l)) continue;
+    let m;
+    if ((m = l.match(/^Fecha de entrega:\s*(.*)$/i))) { meta.fecha = m[1].trim(); continue; }
+    if ((m = l.match(/^Entregado por:\s*(.*)$/i))) { meta.entregan = m[1].split(";").map(x => x.trim()).filter(Boolean); continue; }
+    if ((m = l.match(/^Recibido por:\s*(.*)$/i))) { meta.recibido = m[1].trim(); continue; }
+    if (/^caja\s*\d+/i.test(l)){
+      cur = [];
+      if (/en curso/i.test(l)) current = cur; else parsed.push(cur);
+      continue;
+    }
+    if (!cur){ cur = []; parsed.push(cur); } // archivo sin títulos: una sola caja
+    cur.push(l);
+  }
+  const nb = parsed.filter(x => x.length).length + (current && current.length ? 1 : 0);
+  if (!nb) return status("Ese archivo no tiene fichas que pueda leer.", true);
+  if ((boxes.length || $("list").value.trim()) && !confirm("Esto reemplaza las cajas que tienes ahora en pantalla. ¿Seguir?")) return;
+  boxes = parsed.filter(x => x.length).map(items => ({ items: items.join("\n") }));
+  $("list").value = current ? current.join("\n") : "";
+  if (meta.fecha && /^\d{2}\/\d{2}\/\d{4}$/.test(meta.fecha)) $("fecha").value = meta.fecha;
+  if (meta.recibido !== undefined) $("recibido").value = meta.recibido;
+  if (meta.entregan){
+    const known = BASE_PEOPLE.concat(extraPeople());
+    const missing = meta.entregan.filter(n => !known.includes(n));
+    if (missing.length) setExtraPeople(extraPeople().concat(missing));
+    renderPeople();
+    document.querySelectorAll("#people input").forEach(cb => { cb.checked = meta.entregan.includes(cb.value); });
+  }
+  $("last").textContent = "—"; $("heard").textContent = ""; $("tail").textContent = "";
+  renderBoxes(); updateCount();
+  focusList();
+  status(`Respaldo cargado: ${boxes.length} ${boxes.length === 1 ? "caja guardada" : "cajas guardadas"}${current && current.length ? " y la caja en curso" : ""}. Puedes seguir dictando.`, false);
+};
+
+$("wipe").onclick = () => {
+  if (!confirm("¿Borrar TODAS las cajas guardadas y la caja actual?")) return;
+  boxes = []; $("list").value = "";
+  $("last").textContent = "—"; $("heard").textContent = ""; $("tail").textContent = "";
+  renderBoxes(); updateCount(); save();
+  status("Todo borrado.", false);
+};
+$("list").addEventListener("input", () => { updateCount(); save(); });
+
+const mainHL = wrapHL($("list"));
+mainHL.w.id = "listwrap";
+try { localStorage.removeItem(STORE); } catch(e){} // borra lo que guardaron versiones anteriores
+// Aviso antes de cerrar o recargar si hay fichas sin copiar.
+window.addEventListener("beforeunload", e => {
+  if (boxes.length || $("list").value.trim()){ e.preventDefault(); e.returnValue = ""; }
+});
+renderBoxes();
+updateCount();
+refreshState();
+if (!SR) status("Este navegador no tiene reconocimiento de voz. Abre el archivo en Chrome.", true);
+</script>
+</body>
+</html>
